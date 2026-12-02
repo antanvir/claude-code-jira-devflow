@@ -27,7 +27,6 @@ import type {
   Workflow,
 } from '../types'
 import {
-  ATLASSIAN_PREFIX,
   COMMAND,
   CONNECTORS_URL,
   DEFAULT_CONFIG,
@@ -402,9 +401,18 @@ async function guardTick($: EngineInterface): Promise<void> {
 
 // --- Jira ------------------------------------------------------------------
 
-async function callAtlassian($: EngineInterface, name: string, input: object): Promise<Outcome> {
+// Listed per call: the connector can be connected or switched mid-session.
+async function atlassianVersion($: EngineInterface): Promise<fmt.AtlassianVersion | undefined> {
+  const tools = await $.tool.list()
+  return fmt.atlassianVersion(tools.map(tool => tool.name))
+}
+
+async function callAtlassian($: EngineInterface, name: string, input: Record<string, unknown>): Promise<Outcome> {
+  const version = await atlassianVersion($)
+  if (!version) return { isOk: false, text: 'Atlassian connector not connected' }
+  const request = fmt.atlassianRequest(version, name, input)
   try {
-    const ran = await $.tool.call({ tool: `${ATLASSIAN_PREFIX}${name}`, ...input } as never)
+    const ran = await $.tool.call({ tool: request.tool, ...request.input } as never)
     if (ran.deny !== undefined) return { isOk: false, text: ran.deny }
     return { isOk: ran.isError !== true, text: String(ran.text ?? '') }
   } catch (error) {
@@ -414,8 +422,7 @@ async function callAtlassian($: EngineInterface, name: string, input: object): P
 }
 
 async function isConnectorAvailable($: EngineInterface): Promise<boolean> {
-  const tools = await $.tool.list()
-  return tools.some(tool => tool.name.startsWith(ATLASSIAN_PREFIX))
+  return (await atlassianVersion($)) !== undefined
 }
 
 async function cloudId($: EngineInterface): Promise<string | undefined> {

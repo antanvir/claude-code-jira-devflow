@@ -11,6 +11,8 @@ Update one Jira ticket. The request names the ticket key and lists **only** the 
 
 Change nothing that is not listed: no assignee, fix version, sprint or other fields. Use the Atlassian connector tools (`getJiraIssue`, `getTransitionsForJiraIssue`, `transitionJiraIssue`, `editJiraIssue`, `lookupJiraAccountId`, `getJiraIssueTypeMetaWithFields`). Use the Jira site the connector exposes (`getAccessibleAtlassianResources`); if there are several, pick the one whose projects include the ticket's project key.
 
+The connector comes as v1 (`mcp__claude_ai_Atlassian__*`) or v2 (`mcp__claude_ai_Atlassian_MCP__*`); use whichever is connected. On v2, `getTransitionsForJiraIssue` is `listJiraIssueTransitions`, and it, `lookupJiraAccountId` (input `query`) and `getJiraIssueTypeMetaWithFields` run through `executeRead({ name, cloudId, inputs })`; `transitionJiraIssue` takes `transitionId`. If a name is missing, find it with `discover`.
+
 ## Steps
 
 1. **Fetch** the ticket with `getJiraIssue`. If it is not found, report the key and stop.

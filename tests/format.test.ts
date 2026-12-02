@@ -97,6 +97,39 @@ test('project statuses and transitions parse from connector JSON', async () => {
   expect(fmt.parseChangelogEdges(log)).toEqual([['To Do', 'In Dev']])
 })
 
+test('Atlassian connector v1 and v2 are both supported, v2 preferred', async () => {
+  const v1 = 'mcp__claude_ai_Atlassian__getJiraIssue'
+  const v2 = 'mcp__claude_ai_Atlassian_MCP__getJiraIssue'
+  expect(fmt.atlassianVersion(['Read', v1])).toBe('v1')
+  expect(fmt.atlassianVersion([v1, v2])).toBe('v2')
+  expect(fmt.atlassianVersion(['Read'])).toBe(undefined)
+  const issue = { cloudId: 'c', issueIdOrKey: 'P-1', fields: ['status'] }
+  expect(fmt.atlassianRequest('v1', 'getJiraIssue', issue)).toEqual({ tool: v1, input: issue })
+  expect(fmt.atlassianRequest('v2', 'getJiraIssue', issue)).toEqual({ tool: v2, input: issue })
+  expect(fmt.atlassianRequest('v2', 'getJiraIssue', { ...issue, expand: 'editmeta' }).input.view).toBe('full')
+  expect(fmt.atlassianRequest('v2', 'getTransitionsForJiraIssue', { cloudId: 'c', issueIdOrKey: 'P-1' })).toEqual({
+    tool: 'mcp__claude_ai_Atlassian_MCP__executeRead',
+    input: { name: 'listJiraIssueTransitions', cloudId: 'c', inputs: { issueIdOrKey: 'P-1' } },
+  })
+  expect(fmt.atlassianRequest('v2', 'lookupJiraAccountId', { cloudId: 'c', searchString: 'a@b.c' }).input).toEqual({
+    name: 'lookupJiraAccountId',
+    cloudId: 'c',
+    inputs: { query: 'a@b.c' },
+  })
+  expect(fmt.atlassianRequest('v2', 'transitionJiraIssue', { cloudId: 'c', issueIdOrKey: 'P-1', transition: { id: 7 } }).input).toEqual({
+    cloudId: 'c',
+    issueIdOrKey: 'P-1',
+    transitionId: '7',
+  })
+  expect(fmt.atlassianRequest('v2', 'addCommentToJiraIssue', { cloudId: 'c' }).tool).toBe('mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment')
+  // v2 wraps replies in { data } / { issues: { nodes } }; parsers walk any nesting.
+  expect(fmt.parseCloudId('{"data":{"resources":[{"cloudId":"2b0fc1d5-ab1f-4b9e-af3b-8017400d9957"}]}}')).toBe('2b0fc1d5-ab1f-4b9e-af3b-8017400d9957')
+  const listed = JSON.stringify({ data: { transitions: [{ id: '2', name: 'Start', to: { name: 'Dev', statusCategory: { key: 'indeterminate' } } }] } })
+  expect(fmt.parseTransitions(listed)).toEqual([{ id: '2', name: 'Start', to: 'Dev', category: 'indeterminate' }])
+  expect(fmt.parseIssueLabels(JSON.stringify({ issues: { nodes: [{ fields: { labels: ['x'] } }] } }))).toEqual(['x'])
+  expect(fmt.parseAccountId(JSON.stringify({ data: [{ accountId: 'u1', emailAddress: 'a@b.c' }] }), 'a@b.c')).toBe('u1')
+})
+
 test('multi-step transitions follow the learned route, else explore', async () => {
   const edges = { 'To Do': ['In Dev'], 'In Dev': ['Code Review'], 'Code Review': ['QA'] }
   expect(fmt.findPath(edges, 'To Do', 'qa')).toEqual(['In Dev', 'Code Review', 'QA'])

@@ -3,6 +3,7 @@ import type { SessionUsage } from 'claude-code'
 
 import type { Credits, DevflowConfig, GuardConfig, GuardPause, GuardTrip, Meter, UsageSnapshot } from '../types'
 import {
+  ATLASSIAN_PREFIXES,
   CREDITS_DEFAULT_DECIMALS,
   DANGER_PERCENT,
   GLOBAL_CONFIG_FIELDS,
@@ -290,6 +291,41 @@ export function parseEditFieldId(text: string, name: string): string | undefined
     found = Object.entries(node.editmeta.fields).find(([, f]) => isObject(f) && same(str(f.name), name))?.[0]
   })
   return found
+}
+
+export type AtlassianVersion = keyof typeof ATLASSIAN_PREFIXES
+export type AtlassianRequest = { tool: string; input: Json }
+
+export function atlassianVersion(toolNames: readonly string[]): AtlassianVersion | undefined {
+  const versions = Object.keys(ATLASSIAN_PREFIXES) as AtlassianVersion[]
+  return versions.find(v => toolNames.some(name => name.startsWith(ATLASSIAN_PREFIXES[v])))
+}
+
+// Callers speak v1 tool names and inputs; v2 renamed some tools, moved others
+// behind executeRead, and its compact view drops expand data (editmeta, changelog).
+export function atlassianRequest(version: AtlassianVersion, name: string, input: Json): AtlassianRequest {
+  const prefix = ATLASSIAN_PREFIXES[version]
+  if (version === 'v1') return { tool: prefix + name, input }
+  const { cloudId, ...rest } = input
+  const executeRead = (op: string, inputs: Json) => ({ tool: `${prefix}executeRead`, input: { name: op, cloudId, inputs } })
+  switch (name) {
+    case 'addCommentToJiraIssue':
+      return { tool: `${prefix}addOrEditJiraIssueComment`, input }
+    case 'getTransitionsForJiraIssue':
+      return executeRead('listJiraIssueTransitions', rest)
+    case 'lookupJiraAccountId': {
+      const { searchString, ...other } = rest
+      return executeRead('lookupJiraAccountId', { ...other, query: searchString })
+    }
+    case 'transitionJiraIssue': {
+      const { transition, ...other } = input
+      return { tool: prefix + name, input: { ...other, transitionId: isObject(transition) ? String(transition.id) : '' } }
+    }
+    case 'getJiraIssue':
+      return { tool: prefix + name, input: input.expand ? { ...input, view: 'full' } : input }
+    default:
+      return { tool: prefix + name, input }
+  }
 }
 
 // Prefers the user whose email matches; lookups can return several partial matches.

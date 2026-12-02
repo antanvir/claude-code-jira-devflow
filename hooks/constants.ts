@@ -9,7 +9,9 @@ export const COMMAND = 'devflow'
 
 // Cheap, fast model for commit messages and plan file names.
 export const UTILITY_MODEL = 'claude-haiku-4-5-20251001'
-export const ATLASSIAN_PREFIX = 'mcp__claude_ai_Atlassian__'
+// claude.ai ships the Atlassian connector as v1 ("Atlassian") or v2 ("Atlassian MCP");
+// v2 wins when both are connected. Order matters: first match is used.
+export const ATLASSIAN_PREFIXES = { v2: 'mcp__claude_ai_Atlassian_MCP__', v1: 'mcp__claude_ai_Atlassian__' } as const
 export const CONNECTORS_URL = 'https://claude.ai/settings/connectors'
 
 export const TICKET_RE = /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/
