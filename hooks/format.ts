@@ -290,7 +290,16 @@ export function parseEditFieldId(text: string, name: string): string | undefined
     if (found || !isObject(node.editmeta) || !isObject(node.editmeta.fields)) return
     found = Object.entries(node.editmeta.fields).find(([, f]) => isObject(f) && same(str(f.name), name))?.[0]
   })
-  return found
+  // v2 replies with every field run ~100 KB and can arrive cut off or non-JSON, so
+  // fall back to scanning the raw text (editmeta and customFields both come early).
+  return found ?? rawFieldId(text, name)
+}
+
+function rawFieldId(text: string, name: string): string | undefined {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const byEditmeta = new RegExp(`"name"\\s*:\\s*"${escaped}"\\s*,\\s*"key"\\s*:\\s*"(customfield_\\d+)"`, 'i')
+  const byCustomFields = new RegExp(`"${escaped}"\\s*:\\s*\\{\\s*"id"\\s*:\\s*"(customfield_\\d+)"`, 'i')
+  return (byEditmeta.exec(text) ?? byCustomFields.exec(text))?.[1]
 }
 
 export type AtlassianVersion = keyof typeof ATLASSIAN_PREFIXES

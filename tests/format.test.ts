@@ -71,6 +71,10 @@ test('ticket update reads labels, field ids and account ids from connector repli
   })
   expect(fmt.parseIssueLabels(issue)).toEqual(['a'])
   expect(fmt.parseEditFieldId(issue, 'Developed by')).toBe('customfield_1')
+  const cutOff = '{"editmeta":{"fields":{"customfield_10715":{"required":false,"name":"Developed by","key":"customfield_10715","oper'
+  expect(fmt.parseEditFieldId(cutOff, 'Developed by')).toBe('customfield_10715')
+  expect(fmt.parseEditFieldId('{"customFields":{"Developed by":{"id":"customfield_7","va', 'Developed by')).toBe('customfield_7')
+  expect(fmt.parseEditFieldId('{"fields":{}}', 'Developed by')).toBeUndefined()
   expect(fmt.missingLabels(['a'], ['a', 'b', 'b'])).toEqual(['b'])
   const users = JSON.stringify([{ accountId: 'x', emailAddress: 'z@q' }, { accountId: 'y', emailAddress: 'A@b.c' }])
   expect(fmt.parseAccountId(users, 'a@b.c')).toBe('y')
