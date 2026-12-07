@@ -50,7 +50,8 @@ import {
   LEVEL_COLORS,
   MAX_TRANSITION_STEPS,
   DEVELOPED_BY_FIELD,
-  DEVELOPED_BY_FIELD_HINT,
+  FIELD_PAGE_SIZE,
+  MAX_FIELD_PAGES,
   MIN_FINDINGS_CHARS,
   PANE_EXPAND_ICON,
   PANE_ID,
@@ -558,15 +559,41 @@ async function requireTicket($: EngineInterface): Promise<{ ticket: string; conf
   return { ticket, config }
 }
 
+// Pages through the project's field list for the ticket's issue type (the pages that
+// carry big allowed-value lists stay small this way) until a field has this name.
+async function findFieldId($: EngineInterface, cloud: string, ticket: string, name: string): Promise<string | undefined> {
+  const typed = await callAtlassian($, 'getJiraIssue', { cloudId: cloud, issueIdOrKey: ticket, fields: ['issuetype'] })
+  const issueTypeId = typed.isOk ? fmt.parseIssueTypeId(typed.text) : undefined
+  if (!issueTypeId) return undefined
+  for (let page = 0; page < MAX_FIELD_PAGES; page++) {
+    const listed = await callAtlassian($, 'getJiraIssueTypeMetaWithFields', {
+      cloudId: cloud,
+      projectIdOrKey: fmt.projectKey(ticket),
+      issueTypeId,
+      requiredFieldsOnly: false,
+      startAt: page * FIELD_PAGE_SIZE,
+      maxResults: FIELD_PAGE_SIZE,
+    })
+    if (!listed.isOk) return undefined
+    const { id, count } = fmt.parseFieldListPage(listed.text, name)
+    if (id || count === 0) return id
+  }
+  return undefined
+}
+
 async function setDevelopedBy($: EngineInterface, ticket: string, email: string): Promise<Outcome> {
   const id = await cloudId($)
   if (!id) return { isOk: false, text: 'No Atlassian site found' }
-  // editmeta only lists the requested fields: try the known id first (small reply),
-  // then all fields (~100 KB, which the connector can cut off).
+  // editmeta only lists the requested fields: find the id by name (small replies),
+  // then fetch just that field; all fields (~100 KB) is the last resort.
   const known = await $.store.get(STORE_DEVELOPED_BY_FIELD)
-  const guess = typeof known === 'string' ? known : DEVELOPED_BY_FIELD_HINT
-  let issue = await callAtlassian($, 'getJiraIssue', { cloudId: id, issueIdOrKey: ticket, fields: [guess], expand: 'editmeta' })
-  let field = issue.isOk ? fmt.parseEditFieldId(issue.text, DEVELOPED_BY_FIELD) : undefined
+  const guess = typeof known === 'string' ? known : await findFieldId($, id, ticket, DEVELOPED_BY_FIELD)
+  let issue: Outcome = { isOk: false, text: 'field id not found' }
+  let field: string | undefined
+  if (guess) {
+    issue = await callAtlassian($, 'getJiraIssue', { cloudId: id, issueIdOrKey: ticket, fields: [guess], expand: 'editmeta' })
+    field = issue.isOk ? fmt.parseEditFieldId(issue.text, DEVELOPED_BY_FIELD) : undefined
+  }
   if (!field) {
     issue = await callAtlassian($, 'getJiraIssue', { cloudId: id, issueIdOrKey: ticket, fields: ['*all'], expand: 'editmeta' })
     if (!issue.isOk) return issue

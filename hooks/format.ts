@@ -302,6 +302,28 @@ function rawFieldId(text: string, name: string): string | undefined {
   return (byEditmeta.exec(text) ?? byCustomFields.exec(text))?.[1]
 }
 
+export function parseIssueTypeId(text: string): string | undefined {
+  let found = ''
+  walk(parseJson(text), node => {
+    if (!found && isObject(node.issuetype)) found = str(node.issuetype.id)
+  })
+  return found || undefined
+}
+
+// Field id by display name from a project issue-type field list (small pages, unlike
+// asking an issue for every field); also reports whether the page was the last one.
+export function parseFieldListPage(text: string, name: string): { id?: string; count: number } {
+  let id: string | undefined
+  let count = 0
+  walk(parseJson(text), node => {
+    const fieldId = str(node.fieldId)
+    if (!fieldId) return
+    count++
+    if (!id && fieldId.startsWith('customfield_') && same(str(node.name), name)) id = fieldId
+  })
+  return { id, count }
+}
+
 export type AtlassianVersion = keyof typeof ATLASSIAN_PREFIXES
 export type AtlassianRequest = { tool: string; input: Json }
 
@@ -322,6 +344,8 @@ export function atlassianRequest(version: AtlassianVersion, name: string, input:
       return { tool: `${prefix}addOrEditJiraIssueComment`, input }
     case 'getTransitionsForJiraIssue':
       return executeRead('listJiraIssueTransitions', rest)
+    case 'getJiraIssueTypeMetaWithFields':
+      return executeRead(name, rest)
     case 'lookupJiraAccountId': {
       const { searchString, ...other } = rest
       return executeRead('lookupJiraAccountId', { ...other, query: searchString })

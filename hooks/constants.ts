@@ -81,9 +81,9 @@ export const STATUS_SAMPLE_SIZE = 100
 // Hops allowed when no direct transition reaches the requested status.
 export const MAX_TRANSITION_STEPS = 6
 export const DEVELOPED_BY_FIELD = 'Developed by'
-// First guess for the field id: a one-field fetch is small, while asking for every
-// field returns ~100 KB. It is verified by name, so a wrong guess just falls back.
-export const DEVELOPED_BY_FIELD_HINT = 'customfield_10715'
+// Field-list paging: pages stay small, and 10 pages x 10 covers any Jira field set.
+export const FIELD_PAGE_SIZE = 10
+export const MAX_FIELD_PAGES = 10
 export const STORE_DEVELOPED_BY_FIELD = 'developedByFieldId'
 export const REVIEW_MODELS = ['opus', 'sonnet', 'fable', 'haiku']
 export const REVIEW_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
