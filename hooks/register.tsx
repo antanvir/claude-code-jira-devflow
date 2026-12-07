@@ -50,6 +50,7 @@ import {
   LEVEL_COLORS,
   MAX_TRANSITION_STEPS,
   DEVELOPED_BY_FIELD,
+  DEVELOPED_BY_FIELD_HINT,
   MIN_FINDINGS_CHARS,
   PANE_EXPAND_ICON,
   PANE_ID,
@@ -63,6 +64,7 @@ import {
   STATUS_SAMPLE_SIZE,
   STORE_CLOUD_ID,
   STORE_CONFIG,
+  STORE_DEVELOPED_BY_FIELD,
   STORE_GUARD,
   STORE_GUARD_PREFIX,
   STORE_REPO_CONFIG_PREFIX,
@@ -559,11 +561,22 @@ async function requireTicket($: EngineInterface): Promise<{ ticket: string; conf
 async function setDevelopedBy($: EngineInterface, ticket: string, email: string): Promise<Outcome> {
   const id = await cloudId($)
   if (!id) return { isOk: false, text: 'No Atlassian site found' }
-  // editmeta only lists the requested fields, so ask for all to find the custom one.
-  const issue = await callAtlassian($, 'getJiraIssue', { cloudId: id, issueIdOrKey: ticket, fields: ['*all'], expand: 'editmeta' })
-  if (!issue.isOk) return issue
-  const field = fmt.parseEditFieldId(issue.text, DEVELOPED_BY_FIELD)
-  if (!field) return { isOk: false, text: `${ticket}: no editable "${DEVELOPED_BY_FIELD}" field` }
+  // editmeta only lists the requested fields: try the known id first (small reply),
+  // then all fields (~100 KB, which the connector can cut off).
+  const known = await $.store.get(STORE_DEVELOPED_BY_FIELD)
+  const guess = typeof known === 'string' ? known : DEVELOPED_BY_FIELD_HINT
+  let issue = await callAtlassian($, 'getJiraIssue', { cloudId: id, issueIdOrKey: ticket, fields: [guess], expand: 'editmeta' })
+  let field = issue.isOk ? fmt.parseEditFieldId(issue.text, DEVELOPED_BY_FIELD) : undefined
+  if (!field) {
+    issue = await callAtlassian($, 'getJiraIssue', { cloudId: id, issueIdOrKey: ticket, fields: ['*all'], expand: 'editmeta' })
+    if (!issue.isOk) return issue
+    field = fmt.parseEditFieldId(issue.text, DEVELOPED_BY_FIELD)
+  }
+  if (!field) {
+    const head = issue.text.slice(0, 80).replace(/\s+/g, ' ')
+    return { isOk: false, text: `${ticket}: no editable "${DEVELOPED_BY_FIELD}" field (reply ${issue.text.length} chars: ${head})` }
+  }
+  if (field !== known) await $.store.set(STORE_DEVELOPED_BY_FIELD, field)
   const user = await callAtlassian($, 'lookupJiraAccountId', { cloudId: id, searchString: email })
   const accountId = user.isOk ? fmt.parseAccountId(user.text, email) : undefined
   if (!accountId) return { isOk: false, text: `${ticket}: Jira user ${email} not found` }
